@@ -10,7 +10,7 @@ output:
 knitr::opts_chunk$set(echo = TRUE, message = FALSE)
 ```
 
-**What this file does.** It loads the cleaned data from `12_DataSaving.RData` and applies the inclusion rule (at least 20 games played), creates a new variable for the analysis, and saves the result to `22_DataSaving.RData`.
+**What this file does.** It loads the cleaned data from `12_DataSaving.RData` and applies the inclusion rule (at least 20 games played), creates new per-36-minute variables for the analysis, and saves the result to `22_DataSaving.RData`.
 
 ## 1. Load packages, functions, and cleaned data
 
@@ -63,14 +63,29 @@ table(nba_model$pos)
 
 After the filter, `r nrow(nba_model)` players remain, and every position still has more than 75 players, enough to compare groups.
 
-## 3. Create a new variable: points per 36 minutes
+## 3. Create new variables: rates per 36 minutes
 
 Points per game mixes two things: how often a player scores, and how long he
-plays. **Points per 36 minutes** removes the playing-time part. 
+plays. **Points per 36 minutes** removes the playing-time part.
 
 ```{r new-variable}
 nba_model$pts_per36 <- per36(nba_model$pts, nba_model$minutes)
 summary(nba_model$pts_per36)
+```
+
+We convert the playing-style statistics to the same per-36-minute scale, so
+that a starter and a bench player can be compared fairly. These are used in
+`61_PlayingStyle.Rmd`.
+
+```{r style-variables}
+nba_model$three_pa_per36 <- per36(nba_model$three_pa, nba_model$minutes)
+nba_model$fta_per36      <- per36(nba_model$fta, nba_model$minutes)
+nba_model$ast_per36      <- per36(nba_model$ast, nba_model$minutes)
+nba_model$trb_per36      <- per36(nba_model$trb, nba_model$minutes)
+nba_model$blk_per36      <- per36(nba_model$blk, nba_model$minutes)
+
+summary(nba_model[, c("three_pa_per36", "fta_per36", "ast_per36",
+                      "trb_per36", "blk_per36")])
 ```
 
 

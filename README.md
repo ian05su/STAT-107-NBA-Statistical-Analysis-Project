@@ -12,7 +12,7 @@ accounting for playing time?
 
 - **Source:** Basketball-Reference, *2024-25 NBA Player Stats: Per Game*,
   <https://www.basketball-reference.com/leagues/NBA_2025_per_game.html>
-  (downloaded 10/26/2027 as CSV).
+  (downloaded 10/26/2026 as CSV).
 - **File:** `data/nba_2024_25.csv`. 735 rows × 32 columns, one row per
   player per team. Players traded during the season have a season-total row
   (`2TM`/`3TM`) plus one row per team.
@@ -37,6 +37,10 @@ Files are numbered in the order they run.
 | `21_DataProcessing.Rmd` | Applies the 20-game inclusion rule and adds points per 36 minutes. Saves `22_DataSaving.RData` |
 | `22_DataSaving.RData` | Processed data (`nba_model`, 456 players). Created by `21_DataProcessing.Rmd` |
 | `31_DataVisualization.Rmd` | Summary tables and plots, each with an interpretation |
+| `41_HypothesisTests.Rmd` | One-way ANOVA and Kruskal-Wallis test: does points per game differ by position? Saves `42_DataSaving.RData` |
+| `42_DataSaving.RData` | Test results (`anova_model`, `kruskal_result`, `test_results`). Created by `41_HypothesisTests.Rmd` |
+| `51_Regression.Rmd` | Linear regressions of points per game on minutes and position, with F-tests comparing the models. Saves `52_DataSaving.RData` |
+| `52_DataSaving.RData` | Regression results (three models, two F-tests, `model_results`). Created by `51_Regression.Rmd` |
 | `FinalReport.Rmd` | The project report (R Markdown source) |
 | `FinalReport.pdf` | The knitted report |
 
@@ -52,7 +56,9 @@ Files are numbered in the order they run.
    1. `11_DataCleaning.Rmd` → creates `12_DataSaving.RData`
    2. `21_DataProcessing.Rmd` → creates `22_DataSaving.RData`
    3. `31_DataVisualization.Rmd`
-   4. `FinalReport.Rmd` → creates `FinalReport.pdf`
+   4. `41_HypothesisTests.Rmd` → creates `42_DataSaving.RData`
+   5. `51_Regression.Rmd` → creates `52_DataSaving.RData`
+   6. `FinalReport.Rmd` → creates `FinalReport.pdf`
 
 **Note:** knitting to PDF requires LaTeX. If it fails, run this once in the
 R console, then knit again:
@@ -71,3 +77,6 @@ If everything ran correctly, you should see:
 - `31_DataVisualization.Rmd`: mean points per game of 10.9 for point guards
   and 9.3 for centers, and a correlation of 0.88 between minutes and points
   per game.
+- `41_HypothesisTests.Rmd`: ANOVA p-value 0.59 and Kruskal-Wallis p-value 0.74.
+- `51_Regression.Rmd`: R-squared 0.773 with minutes only; F-test p-values of
+  0.70 for adding position and 0.21 for the interaction.

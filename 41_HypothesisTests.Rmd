@@ -1,0 +1,241 @@
+---
+title: "41 - Hypothesis Tests: Does Scoring Differ by Position?"
+subtitle: "STAT 107 - NBA Statistical Analysis Project"
+output:
+  html_document: default
+  pdf_document: default
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, fig.width = 8,
+                      fig.height = 4)
+```
+
+**What this file does.** It answers the first part of our question: *does a
+player's listed position predict scoring (points per game)?* It runs a one-way
+ANOVA, checks its assumptions, and confirms the result with two tests that do
+not assume normality (Kruskal-Wallis and a permutation test). It then repeats
+the tests on points per 36 minutes and on other game cutoffs, and saves the
+results to `42_DataSaving.RData` for the final report.
+
+**Hypotheses.**
+
+- $H_0$: the mean points per game is the same for all five positions
+  (PG, SG, SF, PF, C).
+- $H_a$: at least one position has a different mean.
+
+## 1. Load packages, functions, and processed data
+
+`22_DataSaving.RData` was created by `21_DataProcessing.Rmd`. It contains
+`nba_model` (the 456 players with at least 20 games) and `nba_clean` (all 569
+players, used for the cutoff check in Section 7). `04_funct_Analysis.R`
+contains the diagnostic-plot and permutation-test functions.
+
+```{r load}
+source("00_requirements.R")
+source("04_funct_Analysis.R")
+load("22_DataSaving.RData")
+dim(nba_model)
+```
+
+## 2. One-way ANOVA
+
+A one-way ANOVA compares the mean points per game of the five positions. It
+asks whether the differences *between* positions are large compared with the
+differences *within* each position.
+
+```{r anova}
+anova_model <- aov(pts ~ pos, data = nba_model)
+summary(anova_model)
+```
+
+We save the p-value so the text and the report always use the same number.
+`summary(anova_model)[[1]]` is the ANOVA table above; its first row is
+position.
+
+```{r anova-p}
+anova_table <- summary(anova_model)[[1]]
+anova_p <- anova_table[1, "Pr(>F)"]
+anova_p
+```
+
+**Interpretation.** The F statistic is small
+(`r round(anova_table[1, "F value"], 2)`) and the p-value is
+`r round(anova_p, 2)`, far above 0.05. We **do not reject** $H_0$: the data
+give no evidence that mean points per game differs by position. This agrees
+with the boxplots in `31_DataVisualization.Rmd`, where the five boxes overlap
+almost completely.
+
+**Effect size.** $\eta^2$ ("eta squared") is the share of the variation in
+points per game that position explains: the position sum of squares divided
+by the total sum of squares.
+
+```{r eta-squared}
+eta_squared <- anova_table[1, "Sum Sq"] / sum(anova_table[, "Sum Sq"])
+eta_squared
+```
+
+Position explains only `r round(100 * eta_squared, 1)`% of the variation in
+scoring.
+
+## 3. Checking the ANOVA assumptions
+
+The ANOVA assumes that (1) the residuals are roughly normal and (2) every
+position has about the same spread (equal variances).
+
+```{r anova-diagnostics}
+plot_diagnostics(anova_model, "ANOVA")
+```
+
+The residuals vs. fitted plot has one column of points per position. The
+columns have similar spreads. The Q-Q plot bends upward at the right end: the
+largest residuals are much larger than a normal distribution would produce.
+These are the star scorers in the long right tail of the histogram in
+`31_DataVisualization.Rmd`.
+
+We test both assumptions formally. The Shapiro-Wilk test checks normality and
+Bartlett's test checks equal variances.
+
+```{r anova-assumption-tests}
+shapiro_anova  <- shapiro.test(residuals(anova_model))
+bartlett_result <- bartlett.test(pts ~ pos, data = nba_model)
+shapiro_anova
+bartlett_result
+```
+
+**Interpretation.** Bartlett's test does not reject equal variances
+(p = `r round(bartlett_result$p.value, 2)`), so that assumption is
+reasonable. The Shapiro-Wilk test **rejects** normality
+(p < 0.001), which confirms what the Q-Q plot shows. Because normality fails,
+we do not rely on the ANOVA alone: Sections 4 and 5 repeat the comparison with
+two tests that do not assume normality.
+
+## 4. Kruskal-Wallis test
+
+The Kruskal-Wallis test compares the positions using the *ranks* of the
+players' scores instead of the scores themselves, so it does not assume
+normality.
+
+```{r kruskal}
+kruskal_result <- kruskal.test(pts ~ pos, data = nba_model)
+kruskal_result
+```
+
+**Interpretation.** The p-value is `r round(kruskal_result$p.value, 2)`, again
+far above 0.05. The rank-based test agrees with the ANOVA.
+
+## 5. Permutation test
+
+A permutation test builds its own reference distribution from the data. If
+position has no effect on scoring, the position labels are interchangeable:
+shuffling them should produce gaps between position means as large as the
+real one. We use the gap between the highest and lowest position mean (point
+guards vs. centers) as the test statistic, shuffle the labels 5,000 times with
+`permutation_test()` from `04_funct_Analysis.R`, and count how often a
+shuffled gap is at least as large as the real one.
+
+```{r permutation}
+set.seed(107)  # same shuffles every time the file is knit
+perm_result <- permutation_test(nba_model$pts, nba_model$pos, n_perm = 5000)
+perm_result$observed
+perm_result$p_value
+```
+
+```{r permutation-plot}
+hist(perm_result$perm_gaps, breaks = 40,
+     main = "Gap between position means after shuffling labels (5,000 times)",
+     xlab = "Highest minus lowest position mean (points per game)",
+     ylab = "Number of shuffles", col = "#2a78d6", border = "white")
+abline(v = perm_result$observed, lty = 2, lwd = 3)
+legend("topright", legend = "Real gap", lty = 2, lwd = 3)
+```
+
+**Interpretation.** The real gap is
+`r round(perm_result$observed, 2)` points per game (dashed line). Randomly
+shuffled labels produce a gap at least that large in
+`r round(100 * perm_result$p_value)`% of the shuffles
+(p = `r round(perm_result$p_value, 2)`). A gap this size is completely
+ordinary when position has no effect at all.
+
+## 6. Points per 36 minutes
+
+Points per 36 minutes removes playing time from scoring (see
+`21_DataProcessing.Rmd`). We repeat the ANOVA and the Kruskal-Wallis test on
+this rate, as a first check of the second part of our question.
+
+```{r per36-tests}
+anova_per36 <- aov(pts_per36 ~ pos, data = nba_model)
+summary(anova_per36)
+anova_per36_p <- summary(anova_per36)[[1]][1, "Pr(>F)"]
+
+kruskal_per36 <- kruskal.test(pts_per36 ~ pos, data = nba_model)
+kruskal_per36
+```
+
+**Interpretation.** Neither test finds a difference
+(ANOVA p = `r round(anova_per36_p, 2)`, Kruskal-Wallis
+p = `r round(kruskal_per36$p.value, 2)`). At the same playing time, the
+positions score at the same rate.
+
+## 7. Does the result depend on the 20-game cutoff?
+
+In `21_DataProcessing.Rmd` we kept players with at least 20 games. We repeat
+both tests with cutoffs of 10, 20, and 41 games (41 games is half the season),
+using a `for` loop over `nba_clean`.
+
+```{r sensitivity}
+cutoffs <- c(10, 20, 41)
+n_players   <- rep(0, length(cutoffs))
+anova_ps    <- rep(0, length(cutoffs))
+kruskal_ps  <- rep(0, length(cutoffs))
+
+for (i in 1:length(cutoffs)) {
+  players <- nba_clean[nba_clean$games >= cutoffs[i], ]
+  n_players[i]  <- nrow(players)
+  anova_ps[i]   <- summary(aov(pts ~ pos, data = players))[[1]][1, "Pr(>F)"]
+  kruskal_ps[i] <- kruskal.test(pts ~ pos, data = players)$p.value
+}
+
+sensitivity_results <- data.frame(min_games = cutoffs, n_players = n_players,
+                                  anova_p = round(anova_ps, 3),
+                                  kruskal_p = round(kruskal_ps, 3))
+sensitivity_results
+```
+
+**Interpretation.** Every p-value is above 0.4. The conclusion does not depend
+on the cutoff we chose.
+
+## 8. Summary of the tests
+
+```{r summary-table}
+test_results <- data.frame(
+  test     = c("One-way ANOVA", "Kruskal-Wallis", "Permutation test",
+               "ANOVA (points per 36)", "Kruskal-Wallis (points per 36)"),
+  response = c("Points per game", "Points per game", "Points per game",
+               "Points per 36 min", "Points per 36 min"),
+  p_value  = c(round(anova_p, 3), round(kruskal_result$p.value, 3),
+               round(perm_result$p_value, 3), round(anova_per36_p, 3),
+               round(kruskal_per36$p.value, 3))
+)
+test_results
+```
+
+All five tests agree: **listed position does not predict points per game,**
+whether we use the raw scores, their ranks, or shuffled labels, and whether or
+not we adjust for playing time. Point guards have the highest mean (10.9) and
+centers the lowest (9.3), but a gap of that size happens easily by chance.
+`51_Regression.Rmd` answers the second part of the question in more detail
+with regression models.
+
+## 9. Save the results
+
+```{r save}
+save(anova_model, anova_p, eta_squared, shapiro_anova, bartlett_result,
+     kruskal_result, perm_result, anova_per36_p, kruskal_per36,
+     sensitivity_results, test_results,
+     file = "42_DataSaving.RData")
+```
+
+`42_DataSaving.RData` contains every test result above, including the summary
+tables `test_results` and `sensitivity_results`. It is loaded by
+`FinalReport.Rmd`.

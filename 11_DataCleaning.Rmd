@@ -103,7 +103,7 @@ position_changes
 
 ## 7. Keep only the variables of interest
 
-We keep the player's name and ID, position, playing time, scoring, and shot volume, and give the columns readable names. 
+We keep the player's name and ID, position, playing time, scoring, shot volume, and three playing-style statistics (assists, rebounds, blocks), and give the columns readable names. The playing-style statistics are used in `61_PlayingStyle.Rmd` to check whether position predicts *how* a player contributes, even if it does not predict how much he scores.
 
 | New name        | Raw column          | Meaning                                    |
 |-----------------|---------------------|--------------------------------------------|
@@ -118,16 +118,20 @@ We keep the player's name and ID, position, playing time, scoring, and shot volu
 | `fga`           | `FGA`               | Field-goal attempts per game               |
 | `three_pa`      | `X3PA`              | Three-point attempts per game              |
 | `fta`           | `FTA`               | Free-throw attempts per game               |
+| `ast`           | `AST`               | Assists per game                           |
+| `trb`           | `TRB`               | Total rebounds per game                    |
+| `blk`           | `BLK`               | Blocks per game                            |
 | `pts`           | `PTS`               | Points per game (**response variable**)    |
 
 ```{r select-variables}
 keep_columns <- c("Player", "Player.additional", "Age", "Team", "Pos", "G",
-                  "GS", "MP", "FGA", "X3PA", "FTA", "PTS")
+                  "GS", "MP", "FGA", "X3PA", "FTA", "AST", "TRB", "BLK",
+                  "PTS")
 nba_clean <- nba_dedup[, keep_columns]
 
 names(nba_clean) <- c("player", "player_id", "age", "team", "pos", "games",
                       "games_started", "minutes", "fga", "three_pa", "fta",
-                      "pts")
+                      "ast", "trb", "blk", "pts")
 names(nba_clean)
 ```
 
