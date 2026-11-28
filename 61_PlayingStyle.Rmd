@@ -1,0 +1,219 @@
+---
+title: "61 - Playing Style: What Does Position Predict?"
+subtitle: "STAT 107 - NBA Statistical Analysis Project"
+output:
+  html_document: default
+  pdf_document: default
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, fig.width = 9,
+                      fig.height = 4)
+```
+
+**What this file does.** `41_HypothesisTests.Rmd` and `51_Regression.Rmd`
+showed that listed position does not predict *how much* a player scores. This
+file asks the follow-up question: **does position predict anything?** If
+positions are real roles, players at different positions should differ in
+*how* they contribute (passing, rebounding, shot-blocking, shot types) even if
+they score the same amount. We test this two ways:
+
+1. **Hypothesis tests:** do the playing-style statistics differ by position?
+2. **Classification:** can we predict a player's position from his
+   statistics, and which statistics make that possible?
+
+Results are saved to `62_DataSaving.RData` for the final report.
+
+## 1. Load packages, functions, and processed data
+
+`21_DataProcessing.Rmd` created the per-36-minute variables used here, so a
+starter and a bench player are compared on the same scale.
+`03_funct_Plots.R` contains the summary and boxplot functions, and
+`04_funct_Analysis.R` contains the classifier.
+
+```{r load}
+source("00_requirements.R")
+source("03_funct_Plots.R")
+source("04_funct_Analysis.R")
+load("22_DataSaving.RData")
+dim(nba_model)
+```
+
+## 2. Playing-style statistics by position
+
+We compare the median of each per-36-minute statistic across positions. We
+use medians because these statistics are skewed, like points.
+
+```{r style-medians}
+style_vars  <- c("pts_per36", "three_pa_per36", "fta_per36",
+                 "ast_per36", "trb_per36", "blk_per36")
+style_names <- c("Points", "3-pt attempts", "Free-throw attempts",
+                 "Assists", "Rebounds", "Blocks")
+
+style_medians <- data.frame(position = position_names)
+for (i in 1:length(style_vars)) {
+  values <- nba_model[[style_vars[i]]]
+  style_medians[[style_names[i]]] <- summary_by_position(values, nba_model$pos)$median
+}
+style_medians
+```
+
+**Interpretation.** Points per 36 minutes is almost identical at every
+position (14.8 to 15.5). The other statistics are not:
+
+- **Assists** are highest for point guards (5.8 per 36 minutes), more than
+  double the forwards and centers.
+- **Rebounds** rise steadily from point guards (4.3) to centers (10.8).
+- **Blocks** follow the same pattern, from 0.4 to 1.5.
+- **Three-point attempts** are similar for the first four positions but very
+  low for centers (1.3).
+
+```{r style-boxplots}
+par(mfrow = c(1, 3))
+plot_box_by_position(nba_model$pts_per36, nba_model$pos,
+                     title = "Points per 36 min", ylab = "Per 36 minutes")
+plot_box_by_position(nba_model$ast_per36, nba_model$pos,
+                     title = "Assists per 36 min", ylab = "Per 36 minutes")
+plot_box_by_position(nba_model$trb_per36, nba_model$pos,
+                     title = "Rebounds per 36 min", ylab = "Per 36 minutes")
+par(mfrow = c(1, 1))
+```
+
+The contrast is clear in the boxplots: the points boxes overlap completely,
+while the assists boxes fall from left to right and the rebounds boxes rise.
+
+## 3. Do the playing-style statistics differ by position?
+
+We use the Kruskal-Wallis test for each statistic (they are skewed, so we
+avoid assuming normality), with a `for` loop.
+
+```{r style-tests}
+style_p <- rep(0, length(style_vars))
+for (i in 1:length(style_vars)) {
+  values <- nba_model[[style_vars[i]]]
+  style_p[i] <- kruskal.test(values ~ nba_model$pos)$p.value
+}
+style_tests <- data.frame(statistic = style_names,
+                          p_value = signif(style_p, 3))
+style_tests
+```
+
+**Interpretation.** Points per 36 minutes is the only statistic that does not
+differ by position (p = `r round(style_p[1], 2)`). Every playing-style
+statistic differs by position: free-throw attempts with p < 0.01, and
+three-point attempts, assists, rebounds, and blocks with p-values far below
+0.001.
+
+## 4. Can we predict a player's position from his statistics?
+
+If positions are real roles, a player's statistics should reveal his position.
+We use a **nearest-centroid classifier**, written as
+`nearest_centroid_classify()` in `04_funct_Analysis.R`. For each player, it
+computes the average statistics of each position *without* that player, and
+predicts the position whose averages are closest to his. Leaving each player
+out means the accuracy measures how well the method works on players it has
+not seen. This is a simplified version of linear discriminant analysis.
+
+To judge the accuracy, we need a baseline. Always guessing the most common
+position (shooting guard) would be right this often:
+
+```{r baseline}
+baseline_accuracy <- max(table(nba_model$pos)) / nrow(nba_model)
+baseline_accuracy
+```
+
+We compare three sets of statistics:
+
+1. **Points only:** if position were about scoring volume, this would work.
+2. **Shot types:** three-point and free-throw attempts.
+3. **Role statistics:** assists, rebounds, and blocks.
+
+```{r classify}
+feature_sets <- list(
+  "Points only"                    = c("pts_per36"),
+  "Shot types (3PA, FTA)"          = c("three_pa_per36", "fta_per36"),
+  "Role stats (AST, TRB, BLK)"     = c("ast_per36", "trb_per36", "blk_per36")
+)
+
+accuracy <- rep(0, length(feature_sets))
+for (i in 1:length(feature_sets)) {
+  features  <- nba_model[, feature_sets[[i]], drop = FALSE]
+  predicted <- nearest_centroid_classify(features, nba_model$pos)
+  accuracy[i] <- mean(predicted == nba_model$pos)
+}
+
+classification_results <- data.frame(features = names(feature_sets),
+                                     accuracy = round(accuracy, 3))
+classification_results
+```
+
+```{r classify-plot, fig.width = 7, fig.height = 3.5}
+barplot(accuracy, names.arg = c("Points only", "Shot types", "Role stats"),
+        ylim = c(0, 0.7),
+        col = c("gray70", "#eda100", "#2a78d6"), border = NA,
+        main = "How often each set of statistics predicts the right position",
+        ylab = "Accuracy (leave-one-out)")
+abline(h = baseline_accuracy, lty = 2, lwd = 2)
+legend("topleft", legend = "Always guess the most common position",
+       lty = 2, lwd = 2, bty = "n")
+```
+
+**Interpretation.**
+
+- **Points only:** `r round(100 * accuracy[1], 1)`% accuracy, *below* the
+  `r round(100 * baseline_accuracy, 1)`% baseline. Scoring tells us nothing
+  about a player's position, matching Sections 2 and 3 and the earlier files.
+- **Shot types:** `r round(100 * accuracy[2], 1)`%, somewhat better than
+  the baseline, mostly because centers rarely shoot threes.
+- **Role statistics:** `r round(100 * accuracy[3], 1)`%, about double the
+  baseline. Assists, rebounds, and blocks reveal a player's position far better
+  than anything about his scoring.
+
+## 5. Which positions are confused with each other?
+
+We look at the predictions from the role statistics in detail. Rows are the
+true positions and columns are the predicted positions; the diagonal counts
+the correct predictions.
+
+```{r confusion}
+role_predicted <- nearest_centroid_classify(
+  nba_model[, c("ast_per36", "trb_per36", "blk_per36")], nba_model$pos)
+confusion <- table(actual = nba_model$pos, predicted = role_predicted)
+confusion
+```
+
+```{r per-position-accuracy}
+position_accuracy <- round(diag(confusion) / rowSums(confusion), 2)
+position_accuracy
+```
+
+**Interpretation.** Centers (`r round(100 * position_accuracy["C"])`%) and
+point guards (`r round(100 * position_accuracy["PG"])`%) are the easiest to
+identify: they have the most distinct roles (rebounding and shot-blocking for
+centers, passing for point guards). Power forwards are the hardest
+(`r round(100 * position_accuracy["PF"])`%), followed by small forwards
+(`r round(100 * position_accuracy["SF"])`%). Most mistakes are between
+**neighboring** positions (PG with SG, SF with SG or PF, PF with C), so the
+positions behave like points along a scale from ball-handler to big man, not
+like five separate groups.
+
+## 6. Conclusion of this file
+
+Position does not predict **how much** a player scores, but it strongly
+predicts **how** he contributes. Points per 36 minutes classifies positions no
+better than guessing, while assists, rebounds, and blocks classify them at
+about twice the baseline rate. In the modern NBA, listed positions describe
+roles on the court, not scoring output.
+
+## 7. Save the results
+
+```{r save}
+save(style_medians, style_tests, baseline_accuracy, classification_results,
+     confusion, position_accuracy,
+     file = "62_DataSaving.RData")
+```
+
+`62_DataSaving.RData` contains the medians table (`style_medians`), the tests
+(`style_tests`), the classification results (`classification_results`,
+`baseline_accuracy`), and the confusion table (`confusion`,
+`position_accuracy`). It is loaded by `FinalReport.Rmd`.
