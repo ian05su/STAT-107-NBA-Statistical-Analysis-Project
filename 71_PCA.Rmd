@@ -1,0 +1,90 @@
+---
+title: "71 - Principal Component Analysis of Playing Style"
+subtitle: "STAT 107 - NBA Statistical Analysis Project"
+output:
+  html_document: default
+  pdf_document: default
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, fig.width = 7,
+                      fig.height = 4.5)
+```
+
+**What this file does.** `41_HypothesisTests.Rmd` and `51_Regression.Rmd` showed that listed position doesn't predict scoring, and `61_PlayingStyle.Rmd` showed that it does predict assists, rebounds, and blocks. This file looks at the same statistics together with **principal component analysis (PCA)**. PCA combines correlated statistics into a few new axes that capture as much of the variation between players as possible. We then check whether players at different positions separate along those axes. Results are saved to `72_DataSaving.RData`.
+
+## 1. Load packages, functions, and processed data
+
+`05_funct_PCA.R` contains the two helper functions used below. Each function's purpose, input, and output are described in comments in that file.
+
+```{r load}
+source("00_requirements.R")
+source("05_funct_PCA.R")
+load("22_DataSaving.RData")
+dim(nba_model)
+```
+
+## 2. Run PCA on the per-36-minute statistics
+
+We use the same six per-36-minute statistics as in `61_PlayingStyle.Rmd`: points, 3pt attempts, free throw attempts, assists, rebounds, and blocks. The statistics are on different scales so `scale. = TRUE` standardizes each one before PCA.
+
+```{r pca}
+style_vars <- c("pts_per36", "three_pa_per36", "fta_per36",
+                "ast_per36", "trb_per36", "blk_per36")
+
+pca_result <- prcomp(nba_model[, style_vars], scale. = TRUE)
+pca_variance <- pca_variance_table(pca_result)
+pca_variance
+```
+
+**Interpretation.** The first component explains `r pca_variance$variance_percent[1]`% of the variation and the first two together explain `r pca_variance$cumulative_percent[2]`%. 
+
+## 3. What do the components mean?
+
+They show how much each statistic contributes to each component. A large positive or negative loading means that the statistic drives the component.
+
+```{r loadings}
+round(pca_result$rotation[, 1:2], 2)
+```
+
+**Interpretation.** PC1 contrasts rebounds and blocks (positive loadings of about 0.46 and 0.47) with 3pt attempts, points, and assists (negative loadings of -0.49, -0.39, and -0.38), so it separates big men from the perimeter players. PC2 is driven mainly by free-throw attempts and points (0.64 and 0.51), with rebounds also contributing (0.41), so it mostly reflects how much a player scores and gets to the line. A large loading for points doesn't mean scoring differs by position, since the components mix all six statistics together.
+
+## 4. Do positions separate on the components?
+
+```{r pca-plot}
+plot_pca_by_position(pca_result, nba_model$pos)
+```
+
+**Interpretation.** Each dot is a player, colored by listed position. The plot shows how players at different positions are spread across the first two components, which combine the six playing style statistics. Where the colors group together, those positions have similar playing styles, and where they are far apart, their styles differ. This lets us see whether listed positions match real differences in how players contribute.
+
+
+```{r pca-tests}
+pc_p <- rep(0, 2)
+for (i in 1:2) {
+  pc_p[i] <- kruskal.test(pca_result$x[, i] ~ nba_model$pos)$p.value
+}
+pca_tests <- data.frame(component = c("PC1", "PC2"),
+                        p_value = signif(pc_p, 3))
+pca_tests
+```
+
+**Interpretation.** Both p-values are below 0.05, so both components differ by position. This can be compared with the earlier result that points per 36 minutes alone doesn't differ by position (`41_HypothesisTests.Rmd`).
+
+## 5. Position medians on the first component
+
+```{r pc1-boxplot}
+boxplot(pca_result$x[, 1] ~ nba_model$pos, col = "#2a78d6", border = "gray30",
+        xlab = "Listed position", ylab = "PC1 score",
+        main = "PC1 score by position")
+```
+
+**Interpretation.** The boxplot shows how the main playing style score is spread within each listed position. If the boxes shift steadily from point guard to center, listed position lines up with how players rank on the main playing style axis, which supports the finding in `61_PlayingStyle.Rmd` that positions describe their roles.
+
+## 6. Save the results
+
+```{r save}
+save(pca_result, pca_variance, pca_tests, file = "72_DataSaving.RData")
+```
+
+`72_DataSaving.RData` contains the PCA fit (`pca_result`), the variance table
+(`pca_variance`), and the Kruskal-Wallis results (`pca_tests`).
