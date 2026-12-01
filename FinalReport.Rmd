@@ -1,17 +1,20 @@
 ---
 title: "Does Listed Position Predict Scoring in the NBA? Evidence from the 2024-25 Season"
-subtitle: "STAT 107 - Half-Way Project Report"
+subtitle: "STAT 107 - Final Project Report"
 author: "Jashwant, Ian, Aryenn"
-date: "11/2/2026"
+date: "December 2026"
 output:
   pdf_document:
     toc: false
     number_sections: false
+fontsize: 11pt
+geometry: margin=1in
 ---
 
 ```{r setup, include = FALSE}
 knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE,
-                      fig.width = 6, fig.height = 3.5)
+                      fig.width = 7, fig.height = 3, fig.align = "center",
+                      out.width = "92%")
 ```
 
 ```{r load-everything, include = FALSE}
@@ -19,173 +22,252 @@ knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE,
 source("00_requirements.R")
 source("01_funct_DataCleaning.R")
 source("03_funct_Plots.R")
+source("04_funct_Analysis.R")
+source("05_funct_PCA.R")
 
-# Raw data (only used to report the starting number of rows)
+# Raw data (only used to report the starting number of rows and columns)
 nba_raw <- load_raw_data("data/nba_2024_25.csv")
 
-# Cleaned and processed data (objects: nba_clean, nba_model, min_games)
+# Saved results from the earlier files:
+#   22: nba_clean, nba_model, min_games       (21_DataProcessing.Rmd)
+#   42: hypothesis tests                      (41_HypothesisTests.Rmd)
+#   52: regression models                     (51_Regression.Rmd)
+#   62: playing-style results                 (61_PlayingStyle.Rmd)
+#   72: principal component analysis          (71_PCA.Rmd)
 load("22_DataSaving.RData")
+load("42_DataSaving.RData")
+load("52_DataSaving.RData")
+load("62_DataSaving.RData")
+load("72_DataSaving.RData")
 ```
 
 ```{r values, include = FALSE}
-# Numbers quoted in the text are computed here so the report always matches the data
-n_raw     <- nrow(nba_raw)
-n_clean   <- nrow(nba_clean)
-n_model   <- nrow(nba_model)
-n_traded  <- length(unique(nba_raw$Player.additional[duplicated(nba_raw$Player.additional)]))
+# Every number quoted in the text is computed here, so the report always
+# matches the saved results.
 
+# Formats a p-value for the text: "< 0.001" or "= 0.59"
+fmt_p <- function(p) {
+  if (p < 0.001) "< 0.001" else paste("=", format(round(p, 2), nsmall = 2))
+}
+
+# Data
+n_raw      <- nrow(nba_raw)
+n_cols_raw <- ncol(nba_raw)
+n_clean    <- nrow(nba_clean)
+n_model    <- nrow(nba_model)
+n_traded   <- length(unique(nba_raw$Player.additional[duplicated(nba_raw$Player.additional)]))
+pos_counts <- table(nba_model$pos)
+
+# Descriptive statistics
 pos_means     <- tapply(nba_model$pts, nba_model$pos, mean)
-pos_medians   <- tapply(nba_model$pts, nba_model$pos, median)
 per36_medians <- tapply(nba_model$pts_per36, nba_model$pos, median)
 minutes_means <- tapply(nba_model$minutes, nba_model$pos, mean)
 r_pts_min     <- cor(nba_model$minutes, nba_model$pts)
+
+# Hypothesis tests
+anova_f    <- summary(anova_model)[[1]][1, "F value"]
+test_ps    <- c(anova_p, kruskal_result$p.value, perm_result$p_value)
+
+# Regression
+pos_terms  <- c("posSG", "posSF", "posPF", "posC")
+coef_pos   <- coef(regression_model)[pos_terms]
+r2_minutes <- summary(minutes_only)$r.squared
+r2_pos     <- summary(regression_model)$r.squared
+r2_sqrt    <- summary(sqrt_model)$r.squared
+low_minutes <- nba_model$minutes < median(nba_model$minutes)
+sd_ratio   <- sd(residuals(regression_model)[!low_minutes]) /
+              sd(residuals(regression_model)[low_minutes])
+
+# Classification
+acc <- classification_results$accuracy   # points only, shot types, role stats
 ```
 
-**GitHub repository:** 
-<https://github.com/ian05su/STAT-107-NBA-Statistical-Analysis-Project>
+**GitHub repository:** <https://github.com/ian05su/STAT-107-NBA-Statistical-Analysis-Project>
 
 # Abstract
 
-In basketball, a player's position (point guard, shooting guard, small forward, power forward, or center) is meant to say something about how much he scores. We ask whether the listed position predicts points per game in the 2024-25 NBA season, and whether any difference remains after factoring in playing time. We use per-game statistics from Basketball-Reference for `r n_model` players who appeared in at least `r min_games` games. So far, the differences between positions are pretty small. Point guards score the most (mean `r round(pos_means["PG"], 1)` points per game) and centers score the least (mean `r round(pos_means["C"], 1)`), a gap of only `r round(pos_means["PG"] - pos_means["C"], 1)` points, which is small compared with the spread within each position. Playing time is strongly related to scoring (correlation `r round(r_pts_min, 2)`), and when scoring is put on a per 36-minute scale, the position medians differ by only `r round(diff(range(per36_medians)), 1)` points. These results suggest that position has little effect on scoring once minutes are considered. In the next stage we'll test this with ANOVA, a Kruskal-Wallis test, and regression models.
+Basketball positions are meant to describe a player's role, but do they predict how much he scores? Using 2024-25 per game data from Basketball Reference for `r n_model` NBA players with at least `r min_games` games, we test whether listed position predicts points per game, and whether there's any difference after accounting for playing time. A one way ANOVA, a Kruskal-Wallis test, and a permutation test all find no difference in scoring between positions (p-values from `r round(min(test_ps), 2)` to `r round(max(test_ps), 2)`). In regression, minutes alone explain `r round(100 * r2_minutes, 1)`% of the variation in scoring, and adding position doesn't improve the model (F-test p `r fmt_p(position_test[2, "Pr(>F)"])`). This holds after a square-root transformation fixes the model assumptions, and in cross validation. Position does predict *how* a player contributes: classifying players from assists, rebounds, and blocks per 36 minutes is correct `r round(100 * acc[3], 1)`% of the time, about double the `r round(100 * baseline_accuracy, 1)`% baseline, while scoring alone does no better than guessing. A principal component analysis separates positions along a big man versus perimeter axis. Positions describe roles, not the scoring output.
 
 # Introduction
 
-Basketball players are assigned one of five positions: point guard (PG), shooting guard (SG), small forward (SF), power forward (PF), or center (C). These labels come from an older view of the game where each position had a set job, like running the offense (PG) or defending the basket (C). Recently, analysts and coaches have argued that the modern NBA is becoming "positionless," with players of every position handling the ball and shooting threes. If that's true, a player's listed position should tell us very little about how much he scores.
+Basketball players are assigned one of five positions: point guard (PG), shooting guard (SG), small forward (SF), power forward (PF), or center (C). These labels come from an older view of the game in which each position had a set job, like running the offense (PG) or defending the basket (C). Analysts and coaches have recently argued that the modern NBA is becoming "positionless" with players of every position handling the ball and shooting threes. If that is true, a player's listed position should tell us very little about how much he scores per game.
 
-The central question of this project is: **In the 2024-25 NBA season, does a player's listed position predict scoring (points per game), and does any difference remain after accounting for playing time?** The second part of the question matters because scoring depends heavily on how many minutes a player is playing. If one position scores more only because the players play more minutes, then the difference is about playing time and not about the actual position.
+The central question of this project is: **in the 2024-25 NBA season, does a player's listed position predict scoring (points per game), and does any difference remain after accounting for playing time?** The second part matters because scoring depends a lot on minutes. If one position scored more only because its players play more, the difference would be about playing time, not about position. We also ask a follow up question: if position doesn't predict *how much* players score, does it predict *how* they contribute (passing, rebounding, shot blocking, shot types)?
 
-This is a hypothesis testing and explanatory modeling problem. We want to test whether mean scoring differs across the 5 positions, measure how large any difference is, and see how it changes when we control for minutes. The answer could be useful to coaches and front offices who decide how to value players by position, and to fantasy basketball players and sports analysts who use positions when comparing scorers.
+This is a hypothesis-testing and explanatory modeling project, with a classification step at the end. We test whether mean scoring differs across the five positions, measure how large differences could be, check whether it survives a control for minutes, and test whether position can be recovered from other statistics. The answers can help coaches and front offices who value players by position, and fantasy basketball players and analysts who use positions to compare scorers.
 
 # Executive Summary
 
-- **Data.** We use the 2024-25 per-game statistics of `r n_clean` NBA players (one row per player after combining traded players' rows), and analyze the `r n_model` players who played at least `r min_games` games.
-- **Raw scoring differences between positions are small.** Mean points per game ranges from `r round(min(pos_means), 1)` to `r round(max(pos_means), 1)` across positions, much less than the spread of scoring within any single position.
-- **Minutes drive scoring.** Points per game and minutes per game have a correlation of `r round(r_pts_min, 2)`, while average minutes differ little by position (`r round(min(minutes_means), 1)` to `r round(max(minutes_means), 1)` per game).
-- **Position looks unimportant once playing time is accounted for.** Median points per 36 minutes differ by only `r round(diff(range(per36_medians)), 1)` points across positions, and the fitted lines of points against minutes are nearly parallel, with the point guard line slightly steeper.
-- **Next step.** We'll test these patterns formally with one way ANOVA, a Kruskal-Wallis test, and linear regression with minutes as a covariate, including a position-by-minutes interaction.
+- **Data.** We use the 2024-25 per-game statistics of `r n_clean` NBA players (one row per player after combining traded players' rows) and analyze the `r n_model` who played at least `r min_games` games.
+- **Scoring does not differ by position.** Mean points per game ranges only from `r round(min(pos_means), 1)` to `r round(max(pos_means), 1)`, and the ANOVA, Kruskal-Wallis, and permutation tests all fail to reject equal scoring (p-values `r round(min(test_ps), 2)` to `r round(max(test_ps), 2)`).
+- **Position adds nothing once minutes are known.** Minutes alone explain `r round(100 * r2_minutes, 1)`% of the variation in scoring. Adding position isn't significant (p `r fmt_p(position_test[2, "Pr(>F)"])`), including after fixing the model assumptions, and it doesn't improve cross validated predictions.
+- **Position does predict playing style.** Assists, rebounds, and blocks per 36 minutes identify a player's position `r round(100 * acc[3], 1)`% of the time, against a `r round(100 * baseline_accuracy, 1)`% baseline. Points per 36 minutes identifies it only `r round(100 * acc[1], 1)`% of the time. A principal component analysis of the same statistics agrees: its first two components, which explain `r pca_variance$cumulative_percent[2]`% of the variation, both differ by position.
+- **Conclusion.** In the modern NBA, listed positions describe the role a player plays, not how many points he scores.
 
 # Data
 
-## Source and variables
+**Source.** The data are the 2024-25 NBA per-game player statistics from Basketball-Reference (https://www.basketball-reference.com/leagues/NBA_2025_per_game.html), downloaded in October 2026 and stored in `data/nba_2024_25.csv`. The raw file has `r n_raw` rows and `r n_cols_raw` columns. A player traded during the season appears in several rows: one season total row (team `2TM` or `3TM`) and one row for each team.
 
-The data are the 2024-25 NBA per-game player statistics from Basketball-Reference (https://www.basketball-reference.com/leagues/NBA_2025_per_game.html) downloaded (October), stored in `data/nba_2024_25.csv`. The raw file has `r n_raw` rows and `r ncol(nba_raw)`columns, because a player who was traded during the season appears in several rows: one season total row (team `2TM` or `3TM`) and one row for each team he played for.
+**Variables.** After cleaning we keep the following variables.
 
-After cleaning, we keep the variables listed below.
+| Group | Variables |
+|---|---|
+| Response | `pts` (points per game) |
+| Main predictor | `pos` (listed position: PG, SG, SF, PF, C; a factor) |
+| Playing time | `minutes` (per game), `games`, `games_started` |
+| Shot volume | `fga`, `three_pa`, `fta` (attempts per game) |
+| Playing style | `ast`, `trb`, `blk` (assists, rebounds, blocks per game) |
+| Identifiers | `player`, `player_id`, `team`, `age` |
+| Created rates | `pts_per36`, `three_pa_per36`, `fta_per36`, `ast_per36`, `trb_per36`, `blk_per36` |
 
-| Variable        | Meaning                                         |
-|-----------------|-------------------------------------------------|
-| `player`        | Player name                                     |
-| `player_id`     | Unique Basketball-Reference player ID           |
-| `age`           | Age on February 1, 2025                         |
-| `team`          | Team (`2TM`/`3TM` = played for 2 or 3 teams)    |
-| `pos`           | Listed position (PG, SG, SF, PF, C), a factor   |
-| `games`         | Games played                                    |
-| `games_started` | Games started                                   |
-| `minutes`       | Minutes played per game                         |
-| `fga`           | Field-goal attempts per game                    |
-| `three_pa`      | Three-point attempts per game                   |
-| `fta`           | Free-throw attempts per game                    |
-| `pts`           | Points per game (**response variable**)         |
-| `pts_per36`     | Points per 36 minutes (**created variable**)    |
+**Cleaning and processing.**
 
-## Cleaning and processing steps
-
-1. **Inspecting the data.** We checked the structure and the range of the key variables. There are no negative values, games played are between 1 and 82, and minutes per game are below 48.
-2. **Missing values.** Missing values appear only in the shooting percentage columns, where a percentage is undefined if a player made no attempts of that type. None of the variables used in the analysis has missing values, so no rows were removed for missing data.
-3. **Traded players.** We kept one row per player using the unique player ID. Because the season total row comes first for a traded player, this keeps the whole season scoring. We made sure that every ID now appears exactly once and that all `r n_traded` traded players kept their season total row. This reduced the data from `r n_raw` rows to `r n_clean` players.
-4. **Selecting and formatting variables.** We kept the variables above, gave them readable names, and converted position to a factor ordered from the perimeter to the basket (PG, SG, SF, PF, C).
-5. **Inclusion rule.** Points per game is an average, so players with very few games give unreliable values. We keep players with at least `r min_games` games (about 1/4 of the season). We checked 4 different cutoffs (1, 10, 20, and 41 games) and found that the comparison between positions barely changes. The final analysis data (`nba_model`) has `r n_model` players.
-6. **New variable.** We created points per 36 minutes (`pts_per36`), which removes playing time from scoring by putting every player on the same minutes scale.
-
-The number of players in each position in the analysis data is:
-
-```{r position-counts}
-knitr::kable(as.data.frame(table(Position = nba_model$pos)),
-             col.names = c("Position", "Number of players"))
-```
+1. *Inspection and missing values.* There are no negative values, games played are between 1 and 82, and minutes per game are below 48. Missing values appear only in the shooting percentage columns, where a percentage is undefined if a player made no attempts, so no rows were removed for missing data.
+2. *Traded players.* We kept one row per player using the unique player ID. Because the season total row comes first, this keeps each traded player's whole season statistics. All `r n_traded` traded players kept their season total row, and the data went from `r n_raw` rows to `r n_clean` players.
+3. *Formatting.* We kept the variables above with readable names and converted position to a factor ordered from the perimeter to the basket (PG, SG, SF, PF, C).
+4. *Inclusion rule.* Points per game is an average, so players with very few games give unreliable values. We keep players with at least `r min_games` games (about a quarter of the season), which leaves `r n_model` players: `r paste0(names(pos_counts), " (", pos_counts, ")", collapse = ", ")`. Section analysis shows that the conclusions don't depend on this cutoff.
+5. *New variables.* Points per 36 minutes removes playing time from scoring by putting every player on the same minutes scale. We computed the same rate for 3pt attempts, free throw attempts, assists, rebounds, and blocks.
 
 # Visualization
 
-All plots use the `r n_model` players with at least `r min_games` games.
-
-## Points per game by position
+All plots use the `r n_model` players with at least `r min_games` games. Scoring is strongly right-skewed (mean `r round(mean(nba_model$pts), 1)`, median `r round(median(nba_model$pts), 1)` points per game): most players score under 13 points, and a few stars score above 30.
 
 ```{r summary-pts}
 knitr::kable(summary_by_position(nba_model$pts, nba_model$pos),
-             col.names = c("Position", "n", "Mean", "Median", "SD", "Min", "Max"))
+             col.names = c("Position", "n", "Mean", "Median", "SD", "Min", "Max"),
+             digits = 1, caption = "Points per game by position.")
 ```
 
-Point guards have the highest mean points per game (`r round(pos_means["PG"], 1)`) and centers the lowest (`r round(pos_means["C"], 1)`). The gap is small compared with the spread within each position, where the standard deviation is about 6 points and every position includes both reserves who score almost nothing and stars who score above 20.
+Point guards have the highest mean (`r round(pos_means["PG"], 1)`) and centers the lowest (`r round(pos_means["C"], 1)`), a gap of only `r round(pos_means["PG"] - pos_means["C"], 1)` points. This is small next to the spread inside each position (a standard deviation of about 6 points), where every position includes reserves who score almost nothing and stars who score above 20.
 
-```{r hist-pts}
-plot_hist(nba_model$pts,
-          title = "Points per game, 2024-25 (players with 20+ games)",
-          xlab = "Points per game")
-```
-
-Scoring is strongly right-skewed, most players score under 13 points per game, and a small group of star players go above 30 which pulls the mean above the median. Because the data are skewed, we'll pair the ANOVA with a Kruskal-Wallis test, which doesn't assume a normal distribution.
-
-```{r box-pts}
+```{r box-three, fig.height = 3.2, fig.cap = "Points per game, minutes per game, and points per 36 minutes by position."}
+par(mfrow = c(1, 3))
 plot_box_by_position(nba_model$pts, nba_model$pos,
-                     title = "Points per game by position",
-                     ylab = "Points per game")
-```
-
-This is the key plot for the first part of the question. The boxes for the five positions overlap almost completely, so the middle half of players covers about the same range of scoring at every position. The means sit close together, and the point guards highest outlier raises their mean more than median.
-
-## Playing time
-
-```{r box-minutes}
+                     title = "Points per game", ylab = "Points per game")
 plot_box_by_position(nba_model$minutes, nba_model$pos,
-                     title = "Minutes per game by position",
-                     ylab = "Minutes per game")
+                     title = "Minutes per game", ylab = "Minutes per game")
+plot_box_by_position(nba_model$pts_per36, nba_model$pos,
+                     title = "Points per 36 min", ylab = "Points per 36 minutes")
+par(mfrow = c(1, 1))
 ```
 
-Average playing time is similar across positions, from `r round(min(minutes_means), 1)` to `r round(max(minutes_means), 1)` minutes per game. Centers play fewer minutes, which could explain part of their lower scoring. Since minutes differ little by position, we expect that controlling for minutes won't change the comparison between positions much.
+The boxes for points per game overlap almost completely, so the middle half of players covers about the same range of scoring at every position. Average minutes are also similar across positions (`r round(min(minutes_means), 1)` to `r round(max(minutes_means), 1)` per game). Once scoring is put on a per-36-minute scale, the position medians differ by only `r round(diff(range(per36_medians)), 1)` points. This suggests that position has little effect on scoring, with or without adjusting for playing time.
 
-```{r scatter-pts-minutes}
+```{r scatter, fig.height = 4, fig.cap = "Points per game against minutes per game, with a fitted line for each position."}
 plot_scatter_by_position(nba_model$minutes, nba_model$pts, nba_model$pos,
                          title = "Points per game vs. minutes per game",
                          xlab = "Minutes per game",
                          ylab = "Points per game")
 ```
 
-Minutes strongly predict scoring (correlation `r round(r_pts_min, 2)`). The five fitted lines are close together, so at equal playing time the positions score about the same. The point guard line is slightly steeper, which the interaction model in our analysis plan will test. Points also spread out more as minutes increase, so we'll check for unequal variance in the residual plots.
+Minutes strongly predict scoring (correlation `r round(r_pts_min, 2)`), and the five fitted lines lie close together: at equal playing time the positions score about the same. The point guard line is slightly steeper, which we test with an interaction model below. Points also spread out more as minutes increase, so the regression assumptions need checking.
 
-## Points per 36 minutes
+# Analysis
 
-```{r box-per36}
-plot_box_by_position(nba_model$pts_per36, nba_model$pos,
-                     title = "Points per 36 minutes by position",
-                     ylab = "Points per 36 minutes")
+We answer three questions: does scoring differ by position, does position matter after accounting for minutes, and does position predict how a player contributes? A principal component analysis then checks the playing style pattern with all six statistics together.
+
+## 1. Does scoring differ by position?
+
+We test $H_0$: the mean points per game is the same for all five positions, against $H_a$: at least one position differs. The one way ANOVA gives F = `r round(anova_f, 2)` and a p-value `r fmt_p(anova_p)`, so we don't reject $H_0$. Position explains only `r round(100 * eta_squared, 1)`% of the variation in scoring ($\eta^2$).
+
+The ANOVA assumes normal residuals with equal spread across positions. Bartlett's test does not reject equal variances (p `r fmt_p(bartlett_result$p.value)`), but the Shapiro-Wilk test rejects normality (p `r fmt_p(shapiro_anova$p.value)`), because of the star scorers in the right tail. We therefore confirm the result with two tests that do not assume normality: a Kruskal-Wallis rank test, and a permutation test that shuffles the position labels 5,000 times and compares the real gap between the highest and lowest position mean (`r round(perm_result$observed, 2)` points) with the gaps produced by chance. 
+
+```{r tests-table}
+knitr::kable(test_results, col.names = c("Test", "Response", "p-value"),
+             caption = "Tests of equal scoring across positions.")
 ```
 
-At equal playing time the positions score at nearly the same rate: the per-36 medians differ by only `r round(diff(range(per36_medians)), 1)` points across positions. Point guards have a higher mean, but only because of a few star scorers. This suggests that position doesn't affect scoring once minutes are accounted for.
+All five tests agree. The results also do not depend on the 20-game cutoff: repeating the ANOVA and Kruskal-Wallis test with cutoffs of 10, 20, and 41 games gives p-values between `r round(min(sensitivity_results$anova_p, sensitivity_results$kruskal_p), 2)` and `r round(max(sensitivity_results$anova_p, sensitivity_results$kruskal_p), 2)`. **Listed position does not predict points per game.**
 
-## Further visualizations planned
+## 2. Does position matter after accounting for minutes?
 
-In the next stage we'll add: (1) residual plots and normal Q-Q plots for each model, to check the model assumptions. (2) a plot of the estimated position effects with confidence intervals, from both the model without minutes and the model with minutes, so the two can be compared directly. (3) a plot of the Tukey pairwise differences between positions. (4) scatter plots of points per game against shot attempts (field-goal, three point, and free throw attempts) to see whether shot volume explains scoring better than position does.
+We fit linear regression models with points per game as the response. Minutes alone explain `r round(100 * r2_minutes, 1)`% of the variation in scoring ($R^2$), and each extra minute per game is associated with about `r round(coef(minutes_only)["minutes"], 2)` more points. Adding position, with point guards as the reference group, raises $R^2$ only to `r round(r2_pos, 3)`. At equal minutes, the other positions differ from point guards by between `r round(min(coef_pos), 1)` and `r round(max(coef_pos), 1)` points per game, and none of these differences are significant (smallest p-value `r round(min(summary(regression_model)$coefficients[pos_terms, "Pr(>|t|)"]), 2)`). An F-test of all four position coefficients together gives p `r fmt_p(position_test[2, "Pr(>F)"])`, so position adds no useful information once minutes are known.
 
-# Analysis Plan
+A large p-value doesn't prove that the effect is zero, so we also measure how large it could be. The 95% confidence intervals below show that the data rule out any position scoring more than about `r round(abs(min(position_ci$lower)), 1)` points per game below, or `r round(max(position_ci$upper), 1)` above, point guards at equal minutes. These are small differences next to a typical spread of 6 points.
 
-Our hypotheses for the first part of the question are: $H_0$: the mean points per game is the same for all five positions, versus $H_a$: at least one position has a different mean. We plan the following steps.
+```{r confint-plot, fig.height = 2.6, fig.cap = "Difference from point guards at equal minutes, with 95% confidence intervals."}
+x_limits <- range(c(position_ci$lower, position_ci$upper, 0)) + c(-0.2, 0.2)
+plot(position_ci$estimate, 1:4, xlim = x_limits, pch = 16, cex = 1.3,
+     yaxt = "n", ylab = "",
+     xlab = "Difference from point guards (points per game)",
+     main = "Position effects at equal minutes")
+axis(2, at = 1:4, labels = position_ci$position, las = 1)
+segments(position_ci$lower, 1:4, position_ci$upper, 1:4, lwd = 2)
+abline(v = 0, lty = 2)
+```
 
-1. **One-way ANOVA of points per game on position.** This tests whether mean scoring differs across positions. We expect a small effect size, since the boxplots overlap almost completely, and a possibly small $R^2$.
-2. **Kruskal-Wallis test.** Points per game is right-skewed, so we'll repeat the comparison with this rank-based test, which does not assume normality. We expect it to agree with the ANOVA. If either test is significant, we'll follow up with Tukey pairwise comparisons to see which positions differ.
-3. **Linear regression controlling for playing time.** We will fit
-$$\text{pts}_i = \beta_0 + \beta_1\,\text{minutes}_i + \gamma_{\text{pos}(i)} + \varepsilon_i,$$
-where $\gamma_{\text{pos}}$ are the position effects relative to a reference position. The key question is whether the position coefficients stay different from zero after adding minutes. We expect minutes to be the dominant predictor, and the position coefficients to be close to zero.
-4. **Interaction model.** The scatter plot suggests the point guard line is slightly steeper. We'll add a position-by-minutes interaction and use an F-test to compare it with the model without the interaction, to see whether the benefit of extra minutes differs by position.
-5. **Points per 36 minutes.** We'll repeat the ANOVA and Kruskal-Wallis comparison using `pts_per36` as the response, as a second way of removing playing time.
-6. **Model diagnostics.** We'll check residual plots for non constant variance and non-normality because points spread out more at high minutes.
-7. **Sensitivity checks.** We'll repeat the main models with different game cutoffs (10 and 41 games) and see whether the conclusions change. We'll also look at the players who changed listed position during the season.
-8. **Extension.** If time allows, we'll add shot attempts (`fga`, `three_pa`, `fta`) and age to the regression to see whether shot volume explains scoring better than position.
+**Model assumptions.** The residual plots of the first model show a curve and a funnel: a straight line in minutes underestimates scoring at both ends, and the residuals of players with more minutes are `r round(sd_ratio, 1)` times as spread out as those of players with fewer minutes. The Shapiro-Wilk test also rejects normality (p `r fmt_p(shapiro_raw$p.value)`), so the F-test above could be unreliable. We refit the models with the square root of points per game as the response, a standard fix when the spread grows with the mean.
 
-**Expected outcome.** We expect to find a small or non significant position effect on points per game, and little or no position effect after accounting for minutes, which would support "positionless basketball" view. A significant interaction for point guards, or a position effect that survives the minutes control, would be the main evidence against that view.
+```{r diagnostics, fig.height = 2.6}
+plot_diagnostics(regression_model, "points per game")
+plot_diagnostics(sqrt_model, "square-root model")
+```
 
-**Limitations.** The data cover a single season, position is the listed (single-label) position and not what a player actually did on the court, and the study is observational, so our conclusions describe associations and not causes.
+After the transformation, the curve and the funnel disappear, the Q-Q plot follows the line, and normality is no longer rejected (p `r fmt_p(shapiro_sqrt$p.value)`). The model also fits better ($R^2$ = `r round(r2_sqrt, 3)`). With the assumptions met, the F-test for position still gives p `r fmt_p(sqrt_position_test[2, "Pr(>F)"])`, so **the conclusion does not change.**
 
-## Contributions:
+**Interaction.** The scatter plot suggested a steeper line for point guards. A model in which every position has its own slope for minutes doesn't fit significantly better (F-test p `r fmt_p(interaction_test[2, "Pr(>F)"])`), so the benefit of extra minutes doesn't differ by position.
+
+**Prediction for new players.** We used 10-fold cross validation to estimate how well each model predicts players it has not seen. The typical prediction error (RMSE, in points per game) of the minutes only model is `r cv_results$rmse[1]`, against `r cv_results$rmse[2]` with position and `r cv_results$rmse[3]` with the interaction. Position does not make predictions better.
+
+```{r model-table}
+knitr::kable(model_results,
+             col.names = c("Model", "R-squared", "p-value for position terms"),
+             caption = "Model comparison (p-values from F-tests against the model without the position terms).")
+```
+
+## 3. Does position predict how a player contributes?
+
+If positions are real roles, players at different positions should differ in how they contribute, even if they score the same amount. Per 36 minutes, point guards lead in assists, rebounds and blocks rise steadily from guards to centers, and centers almost never shoot threes. Kruskal-Wallis tests find that every playing style statistic differs by position (largest p-value `r signif(max(style_tests$p_value[-1]), 2)`), while points per 36 minutes is the only statistic that does not (p `r fmt_p(style_tests$p_value[1])`).
+
+```{r style-table}
+style_table <- style_medians
+names(style_table)[1] <- "Position"
+knitr::kable(style_table, digits = 1,
+             caption = "Median of each statistic per 36 minutes, by position.")
+```
+
+To check whether the statistics reveal a player's position, we used a nearest-centroid classifier with leave-one-out validation, so no player is used to predict himself. Always guessing the most common position would be right `r round(100 * baseline_accuracy, 1)`% of the time.
+
+```{r classify-plot, fig.height = 3, fig.cap = "Accuracy of predicting position from three sets of statistics."}
+barplot(acc, names.arg = c("Points only", "Shot types (3PA, FTA)",
+                           "Role stats (AST, TRB, BLK)"),
+        ylim = c(0, 0.7), col = c("gray70", "#eda100", "#2a78d6"), border = NA,
+        main = "How often each set of statistics predicts the right position",
+        ylab = "Accuracy (leave-one-out)")
+abline(h = baseline_accuracy, lty = 2, lwd = 2)
+legend("topleft", legend = "Always guess the most common position",
+       lty = 2, lwd = 2, bty = "n")
+```
+
+Points per 36 minutes classifies positions with `r round(100 * acc[1], 1)`% accuracy, below the baseline, so scoring tells us nothing about position. Shot types reach `r round(100 * acc[2], 1)`%, mostly because centers rarely shoot threes. Assists, rebounds, and blocks reach `r round(100 * acc[3], 1)`%, about double the baseline. Centers (`r round(100 * position_accuracy["C"])`% correct) and point guards (`r round(100 * position_accuracy["PG"])`%) are the easiest to identify, and power forwards the hardest (`r round(100 * position_accuracy["PF"])`%).
+
+```{r confusion-table}
+knitr::kable(as.data.frame.matrix(confusion),
+             caption = "Role-statistics classifier: actual position (rows) against predicted position (columns).")
+```
+
+Most mistakes are between neighboring positions (for example PG with SG, or PF with C), so the positions behave like points on a scale from ball handler to big man, not like five separate groups.
+
+## 4. Do the statistics, taken together, separate positions?
+
+As a final check, we ran principal component analysis (PCA) on the six per-36-minute statistics (points, 3pt attempts, free throw attempts, assists, rebounds, and blocks), standardized so that each counts equally. The first two components explain `r pca_variance$cumulative_percent[2]`% of the variation. PC1 contrasts rebounds and blocks with 3pt attempts, points, and assists, so it separates big men from perimeter players. PC2 is driven mainly by free throw attempts and points. Kruskal-Wallis tests show that the scores on both components differ by position (p `r fmt_p(pca_tests$p_value[1])` for PC1 and p `r fmt_p(pca_tests$p_value[2])` for PC2). A large loading for points doesn't mean scoring differs by position, since each component mixes all six statistics.
+
+```{r pca-plot, fig.height = 3, fig.cap = "Players on the first two principal components, colored by listed position."}
+plot_pca_by_position(pca_result, nba_model$pos)
+```
+
+# Conclusions
+
+**Findings.** Listed position doesn't predict how much an NBA player scores. Three different tests agree, the result holds for several game cutoffs, and position explains only `r round(100 * eta_squared, 1)`% of the variation in points per game. Playing time is the main driver of scoring, and once minutes are known, position adds nothing: it isn't significant in the original or the square-root regression, it has small confidence intervals around zero, and it doesn't improve cross validated predictions.
+
+**Interesting finding.** Position is still meaningful, but for a different reason. It strongly predicts assists, rebounds, blocks, and shot types. The role statistics identify a player's position about twice as often as chance, and a principal component analysis of the six statistics finds components that differ strongly by position. Modern positions describe what players do on the court, not how many points they score, which fits the idea that every position is expected to score.
+
+**Limitations.** The data covers one season, and position is the single listed label, not what a player actually did on the court. The study is observational, so the results describe associations, not causes. The classifier is a simple method, and per-36-minute rates can be noisy for players with few minutes.
+
+**Future steps.** We would repeat the analysis over several seasons to see whether position has become less related to scoring over time, add usage rate and other advanced statistics, compare the classifier with linear discriminant analysis, and use clustering on the principal components to ask whether the data suggest a better set of roles than the five listed positions.
+
+# Summary of Contributions
+
 **Jashwant Kandhipati**
 
 *Project structure and reproducibility*
@@ -228,5 +310,8 @@ where $\gamma_{\text{pos}}$ are the position effects relative to a reference pos
 **Aryenn**
 
 - Knit the cleaning, processing, and visualization files and committed the generated outputs (`12_DataSaving.RData` and knitted HTML files).
-- Wrote the `FinalReport.rmd` file and proofread to make sure it was good. Knitted and checked the pdf output as well. 
-- Made sure the project can run on a clean install. 
+- Fixed bugs in `01_funct_DataCleaning.R` (`load_raw_data()` and `find_position_changes()`) and the file paths in the Rmds so that `11`, `21`, and `31` knit in order.
+- Added a principal component analysis of the playing-style statistics: `05_funct_PCA.R` (functions for the variance table and the PCA plot) and `71_PCA.Rmd`, which saves its results to `72_DataSaving.RData`.
+- Interpreted the PCA loadings, variance explained, and tests in `71_PCA.Rmd`.
+- Wrote `FinalReport.Rmd`, added the PCA section, updated the abstract, executive summary, and conclusions, and knitted and checked the PDF.
+- Made sure the project can run on a clean install.
