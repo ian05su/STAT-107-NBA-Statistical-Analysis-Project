@@ -188,13 +188,36 @@ where $\gamma_{\text{pos}}$ are the position effects relative to a reference pos
 ## Contributions:
 **Jashwant Kandhipati**
 
-- Reorganized the repository's file structure.
-- Wrote the function files (`01_funct_DataCleaning.R`, `02_funct_DataProcessing.R`, `03_funct_Plots.R`).
-- Wrote the data cleaning, processing, and visualization files (`11_DataCleaning.Rmd`, `21_DataProcessing.Rmd`, `31_DataVisualization.Rmd`).
-- Fixed knitting errors across the project and simplified `00_requirements.R` to the packages actually used.
-- Wrote `README.md` and removed unused files (old `R/` folder, renv setup, knitted HTML files).
-- Edited and formatted the final report: fixed typos, cleaned up tables and figure sizes, added the data source date and the GitHub link.
-- Managed the final repository: merged changes and added the saved data files.
+*Project structure and reproducibility*
+
+- Reorganized the repository into the numbered file structure (requirements, function files, cleaning, processing, visualization, analysis, report).
+- Fixed knitting errors across the project and simplified `00_requirements.R` to the packages actually used, with a fixed CRAN mirror so the project installs on a fresh machine.
+- Wrote and maintained `README.md`: file descriptions, the step-by-step run order, and expected results for checking a reproduction.
+- Removed unused files and committed the saved data files so the project runs from a fresh clone.
+
+*Function files*
+
+- `01_funct_DataCleaning.R`: loading the data, counting missing values, removing duplicate rows for traded players, and finding players listed at more than one position.
+- `02_funct_DataProcessing.R`: the minimum-games filter, means by position, and per-36-minute rates.
+- `03_funct_Plots.R`: summary tables by position, histograms, boxplots, and scatterplots with fitted lines.
+- `04_funct_Analysis.R`: model diagnostic plots, a permutation test, k-fold cross-validation, and a leave-one-out nearest-centroid classifier.
+
+*Data cleaning, processing, and visualization*
+
+- `11_DataCleaning.Rmd`: checked missing values, removed duplicate rows for 81 traded players (735 rows to 569 players), selected and renamed variables, and formatted position as a factor. Later added assists, rebounds, and blocks for the playing-style analysis.
+- `21_DataProcessing.Rmd`: applied and justified the 20-game inclusion rule (456 players), compared alternative cutoffs, and created per-36-minute variables.
+- `31_DataVisualization.Rmd`: summary tables and six plots, each with a written interpretation.
+
+*Analysis*
+
+- Converted the first ANOVA and regression scripts into documented R Markdown files (`41_HypothesisTests.Rmd`, `51_Regression.Rmd`) and extended them with:
+    - assumption checks (Shapiro-Wilk, Bartlett, residual and Q-Q plots), effect size, a permutation test, points-per-36 tests, and a sensitivity check across game cutoffs;
+    - 95% confidence intervals for position effects, a square-root model that fixes the regression assumptions, and 10-fold cross-validation.
+- `61_PlayingStyle.Rmd`: showed that position does not predict how much a player scores but does predict how he contributes, classifying position at 55% accuracy from assists, rebounds, and blocks versus 22% from points (27% baseline).
+
+*Report*
+
+- Edited and formatted the half-way report: fixed typos, cleaned up tables and figure sizes, added the data source date and the GitHub link, and wrote the contributions section.
 
 **Ian**
 

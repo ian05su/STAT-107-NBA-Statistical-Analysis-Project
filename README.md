@@ -33,6 +33,7 @@ Files are numbered in the order they run.
 | `02_funct_DataProcessing.R` | Functions for the minimum-games filter, means by position, and per-36-minute rates |
 | `03_funct_Plots.R` | Functions for summary tables, histograms, boxplots, and scatterplots by position |
 | `04_funct_Analysis.R` | Functions for model diagnostic plots, the permutation test, cross-validation, and the nearest-centroid position classifier |
+| `05_funct_PCA.R` | Functions for the PCA variance table and the plot of players on the principal components |
 | `11_DataCleaning.Rmd` | Cleans the raw data: missing values, duplicates, variable selection, formatting. Saves `12_DataSaving.RData` |
 | `12_DataSaving.RData` | Cleaned data (`nba_clean`, 569 players). Created by `11_DataCleaning.Rmd` |
 | `21_DataProcessing.Rmd` | Applies the 20-game inclusion rule and adds per-36-minute rates (points, shot attempts, assists, rebounds, blocks). Saves `22_DataSaving.RData` |
@@ -44,6 +45,8 @@ Files are numbered in the order they run.
 | `52_DataSaving.RData` | Regression results, including `position_ci`, `cv_results`, and `model_results`. Created by `51_Regression.Rmd` |
 | `61_PlayingStyle.Rmd` | Does position predict how a player contributes? Playing-style statistics by position and position classification. Saves `62_DataSaving.RData` |
 | `62_DataSaving.RData` | Playing-style results, including `style_medians`, `classification_results`, and `confusion`. Created by `61_PlayingStyle.Rmd` |
+| `71_PCA.Rmd` | Principal component analysis of six per-36-minute statistics, and tests of whether positions separate on the components. Saves `72_DataSaving.RData` |
+| `72_DataSaving.RData` | PCA results: `pca_result`, `pca_variance`, and `pca_tests`. Created by `71_PCA.Rmd` |
 | `FinalReport.Rmd` | The project report (R Markdown source) |
 | `FinalReport.pdf` | The knitted report |
 
@@ -62,7 +65,8 @@ Files are numbered in the order they run.
    4. `41_HypothesisTests.Rmd` → creates `42_DataSaving.RData`
    5. `51_Regression.Rmd` → creates `52_DataSaving.RData`
    6. `61_PlayingStyle.Rmd` → creates `62_DataSaving.RData`
-   7. `FinalReport.Rmd` → creates `FinalReport.pdf`
+   7. `71_PCA.Rmd` → creates `72_DataSaving.RData`
+   8. `FinalReport.Rmd` → creates `FinalReport.pdf`
 
 **Note:** knitting to PDF requires LaTeX. If it fails, run this once in the
 R console, then knit again:
@@ -90,3 +94,6 @@ If everything ran correctly, you should see:
 - `61_PlayingStyle.Rmd`: position classification accuracy of 21.7% from
   points per 36 minutes and 55.3% from assists, rebounds, and blocks, against
   a 27.0% baseline.
+- `71_PCA.Rmd`: the first principal component explains 38.5% of the
+  variation and the first two together explain 70.2%; both components differ
+  by position (Kruskal-Wallis p-values below 0.001).
