@@ -306,6 +306,12 @@ plot_pca_by_position(pca_result, nba_model$pos)
 - Created the GitHub repository and RStudio project, added the 2024-25 NBA dataset in the initial commit.
 - Set up the first folder structure for the project and wrote first version of `00_requirments.r`
 - Wrote the first exploratory script comparing average points per game by position, which shaped the research question.
+- Implemented the initial one-way ANOVA and Krustal-Wallis tests to compare scoring across NBA positions.
+- Developed initial regression models to examine whether position predicts scoring after controlling for playing time.
+- Conducted nested-model F-tests and interaction analysis to evaluate position effects.
+- Examined regression residuals and identified potential violations of model assumptions.
+- Reviewed the updated statistical analysis files and final report.
+
 
 **Aryenn**
 
